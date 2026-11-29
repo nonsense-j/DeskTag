@@ -8,18 +8,19 @@
    ========================================================================== */
 
 :root {
-  /* Easing curves */
+  /* Easing curves (fluid velocity control, zero overshoot) */
   --dt-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dt-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --dt-ease-fluid: cubic-bezier(0.32, 0.72, 0, 1);
   --dt-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
 
-  /* Snappy durations (WebView2 crisp pacing, nothing sluggish over 160ms) */
-  --dt-dur-fast: 80ms;
-  --dt-dur-close: 95ms;
-  --dt-dur-hover: 120ms;
-  --dt-dur-view: 135ms;
-  --dt-dur-panel: 145ms;
-  --dt-dur-indicator: 150ms;
+  /* Smooth, velocity-controlled durations */
+  --dt-dur-fast: 90ms;
+  --dt-dur-close: 120ms;
+  --dt-dur-hover: 160ms;
+  --dt-dur-view: 240ms;
+  --dt-dur-panel: 210ms;
+  --dt-dur-indicator: 200ms;
 }
 
 /* --------------------------------------------------------------------------
@@ -29,7 +30,7 @@
 @keyframes dt-view-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 4px, 0);
+    transform: translate3d(0, 10px, 0);
   }
   to {
     opacity: 1;
@@ -40,7 +41,7 @@
 @keyframes dt-reveal {
   from {
     opacity: 0;
-    transform: translate3d(0, -3px, 0);
+    transform: translate3d(0, -6px, 0);
   }
   to {
     opacity: 1;
@@ -51,7 +52,7 @@
 @keyframes dt-pop-in {
   from {
     opacity: 0;
-    transform: translate3d(0, -3px, 0) scale(0.98);
+    transform: translate3d(0, -6px, 0) scale(0.96);
   }
   to {
     opacity: 1;
@@ -71,7 +72,7 @@
 @keyframes dt-slide-next {
   from {
     opacity: 0;
-    transform: translate3d(7px, 0, 0);
+    transform: translate3d(16px, 0, 0);
   }
   to {
     opacity: 1;
@@ -82,7 +83,7 @@
 @keyframes dt-slide-prev {
   from {
     opacity: 0;
-    transform: translate3d(-7px, 0, 0);
+    transform: translate3d(-16px, 0, 0);
   }
   to {
     opacity: 1;
@@ -190,62 +191,60 @@
 }
 
 /* --------------------------------------------------------------------------
-   Reduced Motion: collapse spatial motion while preserving crisp state tones
+   App-controlled Reduced Motion (decoupled from Windows global UI settings
+   so DeskTag stays fluid even when OS client-area animations are disabled)
    -------------------------------------------------------------------------- */
 
-@media (prefers-reduced-motion: reduce) {
-  .dt-view-enter,
-  .dt-reveal,
-  .dt-pop-in,
-  .dt-fade-in,
-  .dt-slide-next,
-  .dt-slide-prev,
-  .dt-check-pop {
-    animation: none !important;
-  }
+:root[data-reduced-motion='true'] .dt-view-enter,
+:root[data-reduced-motion='true'] .dt-reveal,
+:root[data-reduced-motion='true'] .dt-pop-in,
+:root[data-reduced-motion='true'] .dt-fade-in,
+:root[data-reduced-motion='true'] .dt-slide-next,
+:root[data-reduced-motion='true'] .dt-slide-prev,
+:root[data-reduced-motion='true'] .dt-check-pop {
+  animation: none !important;
+}
 
-  .dt-chevron {
-    transition: none !important;
-  }
+:root[data-reduced-motion='true'] .dt-chevron {
+  transition: none !important;
+}
 
-  .dt-pressable,
-  .dt-pressable-icon,
-  .dt-card-lift {
-    transition-property: color, background-color, border-color, box-shadow, opacity !important;
-    transition-duration: 100ms !important;
-  }
+:root[data-reduced-motion='true'] .dt-pressable,
+:root[data-reduced-motion='true'] .dt-pressable-icon,
+:root[data-reduced-motion='true'] .dt-card-lift {
+  transition-property: color, background-color, border-color, box-shadow, opacity !important;
+  transition-duration: 100ms !important;
+}
 
-  .dt-pressable:active,
-  .dt-pressable-icon:active,
-  .dt-card-lift:hover,
-  .dt-card-lift:active {
-    transform: none !important;
-  }
+:root[data-reduced-motion='true'] .dt-pressable:active,
+:root[data-reduced-motion='true'] .dt-pressable-icon:active,
+:root[data-reduced-motion='true'] .dt-card-lift:hover,
+:root[data-reduced-motion='true'] .dt-card-lift:active {
+  transform: none !important;
+}
 
-  /* Keep Base UI popups readable with opacity-only fade; never touch positioner transforms */
-  [data-slot='dialog-popup'],
-  [data-slot='alert-dialog-popup'],
-  [data-slot='command-dialog-popup'],
-  [data-slot='popover-popup'],
-  [data-slot='menu-popup'],
-  [data-slot='context-menu-popup'],
-  [data-slot='select-popup'],
-  [data-slot='tooltip-popup'],
-  [data-slot='toast-popup'] {
-    transition-property: opacity !important;
-    transition-duration: 100ms !important;
-  }
+:root[data-reduced-motion='true'] [data-slot='dialog-popup'],
+:root[data-reduced-motion='true'] [data-slot='alert-dialog-popup'],
+:root[data-reduced-motion='true'] [data-slot='command-dialog-popup'],
+:root[data-reduced-motion='true'] [data-slot='popover-popup'],
+:root[data-reduced-motion='true'] [data-slot='menu-popup'],
+:root[data-reduced-motion='true'] [data-slot='context-menu-popup'],
+:root[data-reduced-motion='true'] [data-slot='select-popup'],
+:root[data-reduced-motion='true'] [data-slot='tooltip-popup'],
+:root[data-reduced-motion='true'] [data-slot='toast-popup'] {
+  transition-property: opacity !important;
+  transition-duration: 100ms !important;
+}
 
-  [data-slot='drawer-popup'],
-  [data-slot='drawer-backdrop'] {
-    transition-duration: 100ms !important;
-  }
+:root[data-reduced-motion='true'] [data-slot='drawer-popup'],
+:root[data-reduced-motion='true'] [data-slot='drawer-backdrop'] {
+  transition-duration: 100ms !important;
+}
 
-  [data-slot='tab-indicator'],
-  [data-slot='segmented-control-indicator'],
-  [data-slot='switch-thumb'],
-  [data-slot='collapsible-panel'],
-  [data-slot='slider-thumb'] {
-    transition: none !important;
-  }
+:root[data-reduced-motion='true'] [data-slot='tab-indicator'],
+:root[data-reduced-motion='true'] [data-slot='segmented-control-indicator'],
+:root[data-reduced-motion='true'] [data-slot='switch-thumb'],
+:root[data-reduced-motion='true'] [data-slot='collapsible-panel'],
+:root[data-reduced-motion='true'] [data-slot='slider-thumb'] {
+  transition: none !important;
 }

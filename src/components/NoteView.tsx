@@ -6,6 +6,8 @@ import {
   BoldIcon,
   CheckIcon,
   CheckSquareIcon,
+  ChevronsDownUpIcon,
+  ChevronsUpDownIcon,
   ClockIcon,
   CodeIcon,
   Columns3Icon,
@@ -74,6 +76,7 @@ import {
   computeBlockVisibility,
   computeTableColumnWidths,
   createBlockId,
+  encodeCollapsedHeadingKeys,
   getTextBlockRawMarkdown,
   isFencedCodeParagraph,
   mergeOrRemoveOnBackspaceAtStart,
@@ -81,11 +84,17 @@ import {
   parseContentToBlocks,
   pruneCollapsedHeadings,
   reorderVisibleBlocks,
+  resolveCollapsedHeadingIds,
   serializeBlocksToMarkdown,
   splitHeadingOnEnter,
   splitParagraphOnEnter,
   uncollapseAncestorsOfBlock,
 } from './note/markdownBlocks';
+import {
+  loadNoteFoldKeys,
+  saveNoteFoldKeys,
+  subscribeNoteFoldChanges,
+} from './note/noteFoldStorage';
 import { useBlockDragReorder } from './note/useBlockDragReorder';
 import { Alert, AlertDescription } from './ui/alert';
 import { Badge } from './ui/badge';
@@ -161,6 +170,14 @@ function formatTimeHM(date: Date = new Date()): string {
 
 function countVisibleChars(text: string): number {
   return text.replace(/\s+/g, '').length;
+}
+
+function setsEqual(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const item of a) {
+    if (!b.has(item)) return false;
+  }
+  return true;
 }
 
 function readFileAsBase64(file: File): Promise<string> {
@@ -370,7 +387,14 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
   } | null>(null);
   const focusTokenRef = useRef(0);
   const lastActiveBlockIdRef = useRef<string | null>(null);
-  const [collapsedHeadings, setCollapsedHeadings] = useState<Set<string>>(() => new Set());
+  const activeNoteId = note?.id ?? null;
+  const [collapsedHeadings, setCollapsedHeadings] = useState<Set<string>>(() =>
+    note
+      ? resolveCollapsedHeadingIds(blocks, loadNoteFoldKeys(note.id, { fresh: true }))
+      : new Set(),
+  );
+  const collapsedHeadingsRef = useRef<Set<string>>(collapsedHeadings);
+  collapsedHeadingsRef.current = collapsedHeadings;
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   const lastNoteIdRef = useRef<string | null>(note?.id ?? null);
   const lastSerializedRef = useRef<string>(note?.content ?? '');
@@ -386,7 +410,12 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
       const nextBlocks = parseContentToBlocks(note.content);
       blocksRef.current = nextBlocks;
       setBlocks(nextBlocks);
-      setCollapsedHeadings(new Set());
+      const nextCollapsed = resolveCollapsedHeadingIds(
+        nextBlocks,
+        loadNoteFoldKeys(note.id, { fresh: true }),
+      );
+      collapsedHeadingsRef.current = nextCollapsed;
+      setCollapsedHeadings(nextCollapsed);
       setFocusedBlockId(null);
       setFocusRequest(null);
       setActiveHeadingId(null);
@@ -395,14 +424,29 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
     }
     if (note.content !== lastSerializedRef.current) {
       lastSerializedRef.current = note.content;
-      setBlocks((prev) => {
-        const nextBlocks = parseContentToBlocks(note.content, prev);
-        blocksRef.current = nextBlocks;
-        return nextBlocks;
-      });
-      setCollapsedHeadings(new Set());
+      const nextBlocks = parseContentToBlocks(note.content, blocksRef.current);
+      blocksRef.current = nextBlocks;
+      setBlocks(nextBlocks);
+      const nextCollapsed = resolveCollapsedHeadingIds(
+        nextBlocks,
+        loadNoteFoldKeys(note.id, { fresh: true }),
+      );
+      collapsedHeadingsRef.current = nextCollapsed;
+      setCollapsedHeadings(nextCollapsed);
     }
   }, [note?.id, note?.content]);
+
+  // Sync device-local fold changes across windows (main panel <-> standalone window)
+  useEffect(() => {
+    if (!activeNoteId) return;
+    return subscribeNoteFoldChanges(activeNoteId, (savedKeys) => {
+      const nextCollapsed = resolveCollapsedHeadingIds(blocksRef.current, savedKeys);
+      if (!setsEqual(collapsedHeadingsRef.current, nextCollapsed)) {
+        collapsedHeadingsRef.current = nextCollapsed;
+        setCollapsedHeadings(nextCollapsed);
+      }
+    });
+  }, [activeNoteId]);
 
   // '@' Link Picker
   const [showLinkPicker, setShowLinkPicker] = useState(false);
@@ -424,24 +468,46 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
     (nextBlocks: NoteBlock[]) => {
       blocksRef.current = nextBlocks;
       setBlocks(nextBlocks);
-      setCollapsedHeadings(
-        (prev) => pruneCollapsedHeadings(nextBlocks, prev) ?? prev,
-      );
-      if (!note) return;
+      const pruned = pruneCollapsedHeadings(nextBlocks, collapsedHeadingsRef.current);
+      const nextCollapsed = pruned ?? collapsedHeadingsRef.current;
+      if (pruned !== null) {
+        collapsedHeadingsRef.current = pruned;
+        setCollapsedHeadings(pruned);
+      }
+      if (!activeNoteId) return;
       const serialized = serializeBlocksToMarkdown(nextBlocks);
       lastSerializedRef.current = serialized;
-      updateNote(note.id, { content: serialized });
+      updateNote(activeNoteId, { content: serialized });
+
+      const hasHeadings = nextBlocks.some((b) => b.type === 'heading');
+      if (hasHeadings || loadNoteFoldKeys(activeNoteId) !== null) {
+        saveNoteFoldKeys(
+          activeNoteId,
+          encodeCollapsedHeadingKeys(nextBlocks, nextCollapsed),
+        );
+      }
     },
-    [note, updateNote],
+    [activeNoteId, updateNote],
   );
 
   const ensureBlockVisible = useCallback(
     (nextBlocks: readonly NoteBlock[], targetBlockId: string) => {
-      setCollapsedHeadings(
-        (prev) => uncollapseAncestorsOfBlock(nextBlocks, prev, targetBlockId) ?? prev,
+      const nextCollapsed = uncollapseAncestorsOfBlock(
+        nextBlocks,
+        collapsedHeadingsRef.current,
+        targetBlockId,
       );
+      if (!nextCollapsed) return;
+      collapsedHeadingsRef.current = nextCollapsed;
+      setCollapsedHeadings(nextCollapsed);
+      if (activeNoteId) {
+        saveNoteFoldKeys(
+          activeNoteId,
+          encodeCollapsedHeadingKeys(nextBlocks, nextCollapsed),
+        );
+      }
     },
-    [],
+    [activeNoteId],
   );
 
   // Compute headings, collapsed visibility & visible block list
@@ -536,14 +602,62 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
     return last.sectionDepth * hierarchyStepPx;
   }, [visibleEntries, collapsedHeadings, hierarchyStepPx]);
 
-  const toggleHeadingCollapse = useCallback((headingId: string) => {
-    setCollapsedHeadings((prev) => {
-      const next = new Set(prev);
+  const allHeadingsCollapsed = useMemo(() => {
+    if (headings.length === 0) return false;
+    for (const entry of visibleEntries) {
+      if (entry.block.type === 'heading' && !collapsedHeadings.has(entry.block.id)) {
+        return false;
+      }
+    }
+    return true;
+  }, [headings.length, visibleEntries, collapsedHeadings]);
+
+  const toggleHeadingCollapse = useCallback(
+    (headingId: string) => {
+      const next = new Set(collapsedHeadingsRef.current);
       if (next.has(headingId)) next.delete(headingId);
       else next.add(headingId);
-      return next;
-    });
-  }, []);
+      collapsedHeadingsRef.current = next;
+      setCollapsedHeadings(next);
+      if (activeNoteId) {
+        saveNoteFoldKeys(
+          activeNoteId,
+          encodeCollapsedHeadingKeys(blocksRef.current, next),
+        );
+      }
+    },
+    [activeNoteId],
+  );
+
+  const handleToggleAllHeadings = useCallback(() => {
+    const currentBlocks = blocksRef.current;
+    const next = allHeadingsCollapsed
+      ? new Set<string>()
+      : new Set<string>(
+          currentBlocks
+            .filter((b): b is Extract<NoteBlock, { type: 'heading' }> => b.type === 'heading')
+            .map((b) => b.id),
+        );
+    collapsedHeadingsRef.current = next;
+    setCollapsedHeadings(next);
+
+    const focusedId = focusedBlockIdRef.current;
+    if (focusedId && next.size > 0) {
+      const vis = computeBlockVisibility(currentBlocks, next);
+      const focusedEntry = vis.find((e) => e.block.id === focusedId);
+      if (focusedEntry?.hidden) {
+        setFocusedBlockId(null);
+        setFocusRequest(null);
+      }
+    }
+
+    if (activeNoteId) {
+      saveNoteFoldKeys(
+        activeNoteId,
+        encodeCollapsedHeadingKeys(currentBlocks, next),
+      );
+    }
+  }, [activeNoteId, allHeadingsCollapsed]);
 
   const scrollToHeading = (headingId: string) => {
     setActiveHeadingId(headingId);
@@ -1519,6 +1633,35 @@ export const NoteView: React.FC<NoteViewProps> = ({ noteId, standalone = false }
                 </MenuItem>
               </MenuPopup>
             </Menu>
+
+            {note.kind === 'normal' && headings.length > 0 && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <ToolbarButton
+                      aria-label={allHeadingsCollapsed ? '全部展开' : '全部折叠'}
+                      render={
+                        <Button
+                          size="icon-xs"
+                          variant="ghost"
+                          onClick={handleToggleAllHeadings}
+                          className="text-muted-foreground hover:text-foreground"
+                        />
+                      }
+                    />
+                  }
+                >
+                  {allHeadingsCollapsed ? (
+                    <ChevronsUpDownIcon aria-hidden="true" />
+                  ) : (
+                    <ChevronsDownUpIcon aria-hidden="true" />
+                  )}
+                </TooltipTrigger>
+                <TooltipPopup>
+                  {allHeadingsCollapsed ? '全部展开' : '全部折叠'}
+                </TooltipPopup>
+              </Tooltip>
+            )}
 
             {note.kind === 'normal' && (
               <Tooltip>

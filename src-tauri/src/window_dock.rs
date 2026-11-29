@@ -22,7 +22,9 @@ pub const DEFAULT_TAB_WIDTH: u32 = 64;
 pub const TOP_TAB_HEIGHT: u32 = 40;
 pub const DOCK_TRANSITION_EVENT: &str = "desktag://dock-transition";
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
-const COLLAPSE_ANIM_MS: u64 = 160;
+const COLLAPSE_ANIM_MS: u64 = 290;
+#[cfg(target_os = "windows")]
+const EXPAND_CLOAK_FAILSAFE_MS: u64 = 180;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 const MIN_PANEL_WIDTH: f64 = 360.0;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -245,6 +247,8 @@ pub struct DockController {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     blur_low_gen: Arc<AtomicU64>,
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    expand_cloak_gen: Arc<AtomicU64>,
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     watcher_notify: Arc<Notify>,
 }
 
@@ -272,6 +276,8 @@ impl DockController {
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             blur_low_gen: Arc::new(AtomicU64::new(0)),
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            expand_cloak_gen: Arc::new(AtomicU64::new(0)),
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             watcher_notify: Arc::new(Notify::new()),
         }
     }
@@ -298,6 +304,25 @@ impl DockController {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     fn bump_blur_low_gen(&self) -> u64 {
         self.blur_low_gen.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    fn bump_expand_cloak_gen(&self) -> u64 {
+        self.expand_cloak_gen.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    pub fn reveal_expanded_window(&self, app: &AppHandle) {
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        let _ = self.bump_expand_cloak_gen();
+        #[cfg(target_os = "windows")]
+        {
+            use tauri::Manager;
+            if let Some(win) = app.get_webview_window("main") {
+                crate::platform_win::set_window_cloaked(&win, false);
+            }
+        }
+        #[cfg(not(target_os = "windows"))]
+        let _ = app;
     }
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -469,6 +494,8 @@ impl DockController {
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 {
+                    let _ = self.bump_expand_cloak_gen();
+                    crate::platform_win::set_window_cloaked(&win, false);
                     crate::platform_win::set_window_no_activate(&win, false);
                     crate::platform_win::resume_webview(&win);
                 }
@@ -554,7 +581,32 @@ impl DockController {
             }
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
+                let cloaked_for_expand = if was_collapsed || was_hidden_to_tray {
+                    // Cloak on DWM across the sliver -> full-width SetWindowPos so Windows never
+                    // paints the stale sliver swapchain at the new expanded origin before WebView2
+                    // commits its parked full-width frame. Frontend calls `reveal_expanded_window`
+                    // as soon as the parked frame paints; failsafe timer guarantees uncloak.
+                    let cloak_gen = self.bump_expand_cloak_gen();
+                    crate::platform_win::set_window_cloaked(&win, true);
+                    let app_uncloak = app.clone();
+                    let gen_ref = Arc::clone(&self.expand_cloak_gen);
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_millis(EXPAND_CLOAK_FAILSAFE_MS)).await;
+                        if gen_ref.load(Ordering::SeqCst) == cloak_gen {
+                            if let Some(w) = app_uncloak.get_webview_window("main") {
+                                crate::platform_win::set_window_cloaked(&w, false);
+                            }
+                        }
+                    });
+                    true
+                } else {
+                    let _ = self.bump_expand_cloak_gen();
+                    crate::platform_win::set_window_cloaked(&win, false);
+                    false
+                };
+                #[cfg(target_os = "windows")]
                 {
+                    let _ = cloaked_for_expand;
                     crate::platform_win::set_window_no_activate(&win, false);
                     crate::platform_win::resume_webview(&win);
                 }
@@ -671,6 +723,11 @@ impl DockController {
         }
 
         if let Some(win) = app.get_webview_window("main") {
+            #[cfg(target_os = "windows")]
+            {
+                let _ = self.bump_expand_cloak_gen();
+                crate::platform_win::set_window_cloaked(&win, false);
+            }
             let full_hide = is_full_hide_mode(next.mode);
             if let Some(work) = self.resolve_work_area_for_window(&win) {
                 self.store_work_area(work.clone());
@@ -811,6 +868,8 @@ impl DockController {
             if let Some(win) = app.get_webview_window("main") {
                 #[cfg(target_os = "windows")]
                 {
+                    let _ = self.bump_expand_cloak_gen();
+                    crate::platform_win::set_window_cloaked(&win, false);
                     crate::platform_win::set_window_no_activate(&win, false);
                     crate::platform_win::resume_webview(&win);
                 }

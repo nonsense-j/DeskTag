@@ -40,10 +40,10 @@ mod imp {
         COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
     };
     use webview2_com::TrySuspendCompletedHandler;
-    use windows::core::Interface;
+    use windows::core::{Interface, BOOL};
     use windows::Win32::Foundation::{CloseHandle, HWND, POINT};
     use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        DwmSetWindowAttribute, DWMWA_CLOAK, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
         DWM_WINDOW_CORNER_PREFERENCE,
     };
     use windows::Win32::Graphics::Gdi::{
@@ -336,6 +336,25 @@ mod imp {
         });
     }
 
+    /// Temporarily cloak/uncloak a Win32 window via DWM (`DWMWA_CLOAK`) during
+    /// collapsed -> expanded `SetWindowPos` geometry transitions so DWM never flashes
+    /// the stale sliver swapchain at the new expanded origin before WebView2 paints
+    /// the parked full-width frame.
+    pub fn set_window_cloaked(window: &WebviewWindow, cloaked: bool) {
+        let Ok(hwnd) = window.hwnd() else {
+            return;
+        };
+        let value = BOOL(if cloaked { 1 } else { 0 });
+        unsafe {
+            let _ = DwmSetWindowAttribute(
+                HWND(hwnd.0),
+                DWMWA_CLOAK,
+                &value as *const BOOL as *const c_void,
+                size_of::<BOOL>() as u32,
+            );
+        }
+    }
+
     /// Atomically move and resize a Win32 window in a single `SetWindowPos` call so
     /// edge-docked windows never paint an intermediate shifted/oversized frame.
     pub fn set_window_rect(
@@ -469,8 +488,8 @@ pub use imp::{
     apply_rounded_corners, configure_webview2_env, configure_webview_settings, get_cursor_pos,
     get_monitor_work_area, get_monitor_work_area_at_point, init_window,
     merge_webview2_browser_args, resume_webview, schedule_hidden_trim, set_memory_target_low,
-    set_memory_usage_low, set_memory_usage_normal, set_webview_memory_low, set_window_no_activate,
-    set_window_rect, suspend_webview, trim_process_working_sets,
+    set_memory_usage_low, set_memory_usage_normal, set_webview_memory_low, set_window_cloaked,
+    set_window_no_activate, set_window_rect, suspend_webview, trim_process_working_sets,
 };
 
 #[cfg(all(test, target_os = "windows"))]

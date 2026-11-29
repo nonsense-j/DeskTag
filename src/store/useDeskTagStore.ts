@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as api from '../api/tauri';
+import { removeNoteFoldKeys } from '../components/note/noteFoldStorage';
 import { applySkinToDocument, getSkinById } from '../themes/skins';
 import {
   type AppData,
@@ -41,10 +42,10 @@ export type MobileSection = 'todo' | 'lists' | 'notes' | 'views' | 'settings';
 
 export type SettingsTabId = 'general' | 'panel' | 'personalize' | 'shortcuts' | 'data' | 'about';
 
-export type DockTransitionPhase = 'idle' | 'expanding' | 'collapsing';
+export type DockTransitionPhase = 'idle' | 'expand-prepare' | 'expanding' | 'collapsing';
 
 interface DockTransitionEventPayload {
-  phase: DockTransitionPhase;
+  phase: 'idle' | 'expanding' | 'collapsing';
   mode: DockMode;
 }
 
@@ -700,7 +701,7 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
     expandResetTimerRef.current = window.setTimeout(() => {
       expandResetTimerRef.current = null;
       setDockTransition((cur) => (cur === 'expanding' ? 'idle' : cur));
-    }, 220);
+    }, 520);
   }, [clearExpandResetTimer]);
 
   const clearDockTransition = useCallback(() => {
@@ -715,23 +716,103 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, [clearBrowserCollapseTimer, clearExpandResetTimer]);
 
-  // Synchronously bridge collapsed -> expanded transitions before first paint even if
-  // 'desktag://dock-state' arrives without a preceding 'desktag://dock-transition' event.
+  // Synchronously bridge collapsed -> expanded transitions before first paint so the
+  // full-width panel always parks off-screen on Frame 0 before the GPU glide begins.
   useLayoutEffect(() => {
     const prev = prevDockCollapsedRef.current;
     prevDockCollapsedRef.current = dock.collapsed;
     if (prev === true && !dock.collapsed) {
-      if (dockTransitionRef.current !== 'expanding') {
-        setDockTransition('expanding');
-        scheduleExpandReset();
+      if (
+        dockTransitionRef.current !== 'expand-prepare' &&
+        dockTransitionRef.current !== 'expanding'
+      ) {
+        clearExpandResetTimer();
+        dockTransitionRef.current = 'expand-prepare';
+        setDockTransition('expand-prepare');
       }
     } else if (prev === false && dock.collapsed) {
-      if (dockTransitionRef.current === 'collapsing') {
+      if (dockTransitionRef.current !== 'idle') {
         clearExpandResetTimer();
+        dockTransitionRef.current = 'idle';
         setDockTransition('idle');
       }
     }
-  }, [dock.collapsed, clearExpandResetTimer, scheduleExpandReset]);
+  }, [dock.collapsed, clearExpandResetTimer]);
+
+  // Launch GPU expand glide only AFTER WebView2 has actually resized to the expanded
+  // viewport and committed Frame 1 parked at the collapsed edge offset — then uncloak
+  // DWM and kick off the velocity-controlled slide on the very next frame (zero flash).
+  useEffect(() => {
+    if (dock.collapsed || dockTransition !== 'expand-prepare') return;
+    const isTauri = api.isTauriRuntime();
+    const isTopDock = dock.mode.startsWith('top_');
+    let rafWait = 0;
+    let rafPaint = 0;
+    let rafLaunch = 0;
+    let fallbackTimer: number | null = null;
+    let paintQueued = false;
+    let launched = false;
+
+    const isViewportExpanded = () => {
+      if (!isTauri || typeof window === 'undefined') return true;
+      return isTopDock ? window.innerHeight > 160 : window.innerWidth > 220;
+    };
+
+    const launch = () => {
+      if (launched) return;
+      launched = true;
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+        fallbackTimer = null;
+      }
+      void api.revealExpandedWindow().catch(() => {});
+      dockTransitionRef.current = 'expanding';
+      setDockTransition('expanding');
+      scheduleExpandReset();
+    };
+
+    const queueRevealAndLaunch = () => {
+      if (paintQueued || launched) return;
+      paintQueued = true;
+      // Double-rAF guarantees Frame 1 (parked expanded stage at collapsed offset) has
+      // painted and committed to DirectComposition before DWM uncloaks and Frame 2 starts
+      // the GPU velocity-controlled slide.
+      rafPaint = window.requestAnimationFrame(() => {
+        rafLaunch = window.requestAnimationFrame(launch);
+      });
+    };
+
+    const checkViewportAndProceed = () => {
+      if (paintQueued || launched) return;
+      if (isViewportExpanded()) {
+        queueRevealAndLaunch();
+      } else {
+        rafWait = window.requestAnimationFrame(checkViewportAndProceed);
+      }
+    };
+
+    const onResize = () => {
+      if (!paintQueued && !launched && isViewportExpanded()) {
+        if (rafWait) {
+          window.cancelAnimationFrame(rafWait);
+          rafWait = 0;
+        }
+        queueRevealAndLaunch();
+      }
+    };
+
+    window.addEventListener('resize', onResize);
+    checkViewportAndProceed();
+    fallbackTimer = window.setTimeout(launch, 160);
+
+    return () => {
+      window.removeEventListener('resize', onResize);
+      if (rafWait) window.cancelAnimationFrame(rafWait);
+      if (rafPaint) window.cancelAnimationFrame(rafPaint);
+      if (rafLaunch) window.cancelAnimationFrame(rafLaunch);
+      if (fallbackTimer !== null) window.clearTimeout(fallbackTimer);
+    };
+  }, [dock.collapsed, dock.mode, dockTransition, scheduleExpandReset]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -958,13 +1039,26 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
           if (!phase) return;
           if (phase === 'expanding') {
             clearBrowserCollapseTimer();
-            setDockTransition('expanding');
-            scheduleExpandReset();
+            if (dockTransitionRef.current === 'collapsing') {
+              // True mid-flight reversal from collapsing -> expanding (no snap back to edge)
+              dockTransitionRef.current = 'expanding';
+              setDockTransition('expanding');
+              scheduleExpandReset();
+            } else if (
+              dockTransitionRef.current !== 'expand-prepare' &&
+              dockTransitionRef.current !== 'expanding'
+            ) {
+              clearExpandResetTimer();
+              dockTransitionRef.current = 'expand-prepare';
+              setDockTransition('expand-prepare');
+            }
           } else if (phase === 'collapsing') {
             clearExpandResetTimer();
+            dockTransitionRef.current = 'collapsing';
             setDockTransition('collapsing');
           } else {
             clearExpandResetTimer();
+            dockTransitionRef.current = 'idle';
             setDockTransition('idle');
           }
         });
@@ -1536,6 +1630,7 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
           n.id === id ? { ...n, deletedAt: nowIso, pinnedToSide: false, updatedAt: nowIso } : n,
         ),
       }));
+      removeNoteFoldKeys(id);
       if (activeTab.kind === 'note' && activeTab.noteId === id) {
         setActiveTabState({ kind: 'note_library' });
       }
@@ -1945,20 +2040,34 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (!wasCollapsing && !wasCollapsed) {
         return;
       }
+      if (wasCollapsing) {
+        dockTransitionRef.current = 'expanding';
+        setDockTransition('expanding');
+        scheduleExpandReset();
+      } else {
+        clearExpandResetTimer();
+        dockTransitionRef.current = 'expand-prepare';
+        setDockTransition('expand-prepare');
+      }
       try {
         const nextDock = await api.expandPanel();
         setDock(nextDock);
       } catch {
         setDock((prev) => ({ ...prev, collapsed: false }));
       }
-      setDockTransition('expanding');
-      scheduleExpandReset();
       return;
     }
 
     if (dockTransitionRef.current === 'collapsing') {
+      dockTransitionRef.current = 'expanding';
       setDockTransition('expanding');
       scheduleExpandReset();
+    } else if (dockRef.current.collapsed) {
+      // Pre-arm expand-prepare synchronously before Rust resizes the OS window so
+      // the first expanded render can never paint un-parked at translate3d(0,0,0).
+      clearExpandResetTimer();
+      dockTransitionRef.current = 'expand-prepare';
+      setDockTransition('expand-prepare');
     }
     try {
       const nextDock = await api.expandPanel();
@@ -1966,7 +2075,7 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch {
       setDock((prev) => ({ ...prev, collapsed: false }));
     }
-  }, [clearBrowserCollapseTimer, scheduleExpandReset]);
+  }, [clearBrowserCollapseTimer, clearExpandResetTimer, scheduleExpandReset]);
 
   const collapsePanel = useCallback(async () => {
     if (!api.isTauriRuntime()) {
@@ -1975,6 +2084,7 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       clearExpandResetTimer();
       clearBrowserCollapseTimer();
+      dockTransitionRef.current = 'collapsing';
       setDockTransition('collapsing');
       browserCollapseTimerRef.current = window.setTimeout(() => {
         browserCollapseTimerRef.current = null;
@@ -1982,13 +2092,15 @@ export const DeskTagProvider: React.FC<{ children: React.ReactNode }> = ({ child
           .collapsePanel()
           .then((nextDock) => {
             setDock(nextDock);
+            dockTransitionRef.current = 'idle';
             setDockTransition('idle');
           })
           .catch(() => {
             setDock((prev) => ({ ...prev, collapsed: true }));
+            dockTransitionRef.current = 'idle';
             setDockTransition('idle');
           });
-      }, 160);
+      }, 265);
       return;
     }
 

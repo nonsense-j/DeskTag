@@ -320,19 +320,17 @@
   opacity: 0.8;
 }
 
-/* Reduced-motion accessibility */
-@media (prefers-reduced-motion: reduce) {
-  .dt-block-drag-dock,
-  .dt-sortable-block,
-  .dt-sortable-block::before,
-  .dt-sortable-block[data-drag-state='arming'],
-  .dt-sortable-block[data-drag-state='settling'],
-  .dt-sortable-block[data-sibling-anim='true'],
-  .dt-block-hierarchy-guides,
-  .dt-block-arm-rail,
-  .dt-block-grip-btn,
-  .dt-block-drop-indicator {
-    transition: none !important;
-    animation: none !important;
-  }
+/* App-controlled reduced-motion override */
+:root[data-reduced-motion='true'] .dt-block-drag-dock,
+:root[data-reduced-motion='true'] .dt-sortable-block,
+:root[data-reduced-motion='true'] .dt-sortable-block::before,
+:root[data-reduced-motion='true'] .dt-sortable-block[data-drag-state='arming'],
+:root[data-reduced-motion='true'] .dt-sortable-block[data-drag-state='settling'],
+:root[data-reduced-motion='true'] .dt-sortable-block[data-sibling-anim='true'],
+:root[data-reduced-motion='true'] .dt-block-hierarchy-guides,
+:root[data-reduced-motion='true'] .dt-block-arm-rail,
+:root[data-reduced-motion='true'] .dt-block-grip-btn,
+:root[data-reduced-motion='true'] .dt-block-drop-indicator {
+  transition: none !important;
+  animation: none !important;
 }

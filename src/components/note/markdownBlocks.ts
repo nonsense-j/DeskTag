@@ -1044,6 +1044,88 @@ export function pruneCollapsedHeadings(
 }
 
 /**
+ * Computes a deterministic stable key for every heading block based on its
+ * ancestor heading path, heading level, normalized title text, and duplicate
+ * sibling occurrence index. Survives markdown re-parsing across sessions.
+ */
+export function computeHeadingStableKeys(
+  blocks: readonly NoteBlock[],
+): Map<string, string> {
+  const keyByBlockId = new Map<string, string>();
+  const stack: Array<{ level: HeadingLevel; key: string }> = [];
+  const siblingCounts = new Map<string, number>();
+
+  for (const blk of blocks) {
+    if (blk.type !== 'heading') continue;
+    while (stack.length > 0 && stack[stack.length - 1].level >= blk.level) {
+      stack.pop();
+    }
+    const safeText = blk.text
+      .trim()
+      .replace(/\s+/g, ' ')
+      .replace(/[%#/]/g, (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`);
+    const parentPrefix = stack.length > 0 ? `${stack[stack.length - 1].key}/` : '';
+    const baseKey = `${parentPrefix}h${blk.level}:${safeText}`;
+    const occurrence = siblingCounts.get(baseKey) ?? 0;
+    siblingCounts.set(baseKey, occurrence + 1);
+    const fullKey = `${baseKey}#${occurrence}`;
+    keyByBlockId.set(blk.id, fullKey);
+    stack.push({ level: blk.level, key: fullKey });
+  }
+
+  return keyByBlockId;
+}
+
+/**
+ * Encodes the currently collapsed runtime heading IDs into stable keys for local persistence.
+ */
+export function encodeCollapsedHeadingKeys(
+  blocks: readonly NoteBlock[],
+  collapsedHeadings: ReadonlySet<string>,
+): string[] {
+  if (collapsedHeadings.size === 0) return [];
+  const keyMap = computeHeadingStableKeys(blocks);
+  const encoded: string[] = [];
+  for (const blk of blocks) {
+    if (blk.type === 'heading' && collapsedHeadings.has(blk.id)) {
+      const key = keyMap.get(blk.id);
+      if (key) encoded.push(key);
+    }
+  }
+  return encoded;
+}
+
+/**
+ * Resolves persisted heading fold keys back into runtime `block.id`s.
+ * When `savedKeys` is `null` (no local record on this device yet), defaults to all headings collapsed.
+ */
+export function resolveCollapsedHeadingIds(
+  blocks: readonly NoteBlock[],
+  savedKeys: readonly string[] | null,
+): Set<string> {
+  if (savedKeys === null) {
+    const all = new Set<string>();
+    for (const blk of blocks) {
+      if (blk.type === 'heading') all.add(blk.id);
+    }
+    return all;
+  }
+  if (savedKeys.length === 0) return new Set();
+  const savedSet = new Set(savedKeys);
+  const keyMap = computeHeadingStableKeys(blocks);
+  const resolved = new Set<string>();
+  for (const blk of blocks) {
+    if (blk.type === 'heading') {
+      const key = keyMap.get(blk.id);
+      if (key && savedSet.has(key)) {
+        resolved.add(blk.id);
+      }
+    }
+  }
+  return resolved;
+}
+
+/**
  * Reorders blocks using indices from the visible (non-hidden) list.
  * If a collapsed heading is moved, its hidden child blocks move atomically with it.
  */

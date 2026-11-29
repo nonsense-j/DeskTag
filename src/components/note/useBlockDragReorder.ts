@@ -167,10 +167,10 @@ function findScrollableAncestor(el: HTMLElement | null): HTMLElement | null {
 }
 
 function prefersReducedMotion(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+  if (typeof document === 'undefined') {
     return false;
   }
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return document.documentElement.dataset.reducedMotion === 'true';
 }
 
 function parsePx(raw: string | null | undefined): number {

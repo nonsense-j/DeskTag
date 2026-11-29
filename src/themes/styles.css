@@ -145,14 +145,17 @@
   --radius-card: 12px;
   --radius-control: 9px;
 
-  /* Motion craft tokens (GPU transform/opacity only; zero overshoot, snappy WebView2 pacing) */
-  --m-in: 120ms;
-  --m-out: 100ms;
-  --m-press: 80ms;
-  --m-dock-expand: 200ms;
-  --m-dock-collapse: 155ms;
+  /* Motion craft tokens (GPU transform/opacity only; non-linear velocity control, zero overshoot) */
+  --m-in: 140ms;
+  --m-out: 115ms;
+  --m-press: 85ms;
+  --m-dock-expand: 340ms;
+  --m-dock-collapse: 250ms;
+  --m-view-enter: 260ms;
   --m-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --m-ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --m-ease-dock-expand: cubic-bezier(0.32, 0.72, 0, 1);
+  --m-ease-dock-collapse: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .dark {
@@ -2961,144 +2964,58 @@
    View Cross-Fade & Toast Entrance (transform / opacity only; zero overshoot)
    ========================================================================== */
 
-@keyframes desktag-dock-expand-right {
-  from {
-    transform: translate3d(calc(100% - var(--dock-rail-w, 64px)), 0, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes desktag-dock-collapse-right {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(calc(100% - var(--dock-rail-w, 64px)), 0, 0);
-  }
-}
-
-@keyframes desktag-dock-expand-left {
-  from {
-    transform: translate3d(calc(-100% + var(--dock-rail-w, 64px)), 0, 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes desktag-dock-collapse-left {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(calc(-100% + var(--dock-rail-w, 64px)), 0, 0);
-  }
-}
-
-@keyframes desktag-dock-expand-top {
-  from {
-    transform: translate3d(0, calc(-100% + var(--dock-rail-h, 40px)), 0);
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes desktag-dock-collapse-top {
-  from {
-    transform: translate3d(0, 0, 0);
-  }
-  to {
-    transform: translate3d(0, calc(-100% + var(--dock-rail-h, 40px)), 0);
-  }
-}
-
-/* Full-hide modes (right_hide / left_hide / top_hide) */
-@keyframes desktag-dock-expand-right-hide {
-  from {
-    transform: translate3d(100%, 0, 0);
-    opacity: 0.9;
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-@keyframes desktag-dock-collapse-right-hide {
-  from {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate3d(100%, 0, 0);
-    opacity: 0.9;
-  }
-}
-
-@keyframes desktag-dock-expand-left-hide {
-  from {
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0.9;
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-@keyframes desktag-dock-collapse-left-hide {
-  from {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate3d(-100%, 0, 0);
-    opacity: 0.9;
-  }
-}
-
-@keyframes desktag-dock-expand-top-hide {
-  from {
-    transform: translate3d(0, -100%, 0);
-    opacity: 0.9;
-  }
-  to {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-}
-
-@keyframes desktag-dock-collapse-top-hide {
-  from {
-    transform: translate3d(0, 0, 0);
-    opacity: 1;
-  }
-  to {
-    transform: translate3d(0, -100%, 0);
-    opacity: 0.9;
-  }
-}
-
-@keyframes desktag-card-clarity {
-  from {
-    opacity: 0.92;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes desktag-view-enter {
   from {
     opacity: 0;
-    transform: translate3d(0, 3px, 0);
+    transform: translate3d(0, 12px, 0) scale(0.994);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes desktag-view-enter-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes desktag-view-enter-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -14px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes desktag-view-enter-right {
+  from {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes desktag-view-enter-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
   }
 }
 
@@ -3113,30 +3030,12 @@
   }
 }
 
-@keyframes desktag-reduced-stage-in {
-  from {
-    opacity: 0.94;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes desktag-reduced-fade-in {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes desktag-reduced-fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
   }
 }
 
@@ -3151,75 +3050,109 @@
   }
 }
 
+/* Direction-aware collapsed translation vectors */
+.desktag-shell.dock-right .desktag-dock-stage {
+  --dock-offset-x: calc(100% - var(--dock-rail-w, 64px));
+  --dock-offset-y: 0px;
+}
+
+.desktag-shell.dock-right .desktag-dock-stage.is-full-hide {
+  --dock-offset-x: 100%;
+  --dock-offset-y: 0px;
+}
+
+.desktag-shell.dock-left .desktag-dock-stage {
+  --dock-offset-x: calc(-100% + var(--dock-rail-w, 64px));
+  --dock-offset-y: 0px;
+}
+
+.desktag-shell.dock-left .desktag-dock-stage.is-full-hide {
+  --dock-offset-x: -100%;
+  --dock-offset-y: 0px;
+}
+
+.desktag-shell.dock-top .desktag-dock-stage {
+  --dock-offset-x: 0px;
+  --dock-offset-y: calc(-100% + var(--dock-rail-h, 40px));
+}
+
+.desktag-shell.dock-top .desktag-dock-stage.is-full-hide {
+  --dock-offset-x: 0px;
+  --dock-offset-y: -100%;
+}
+
 /* Promote compositor layer ONLY during active dock slide — released immediately when idle */
+.desktag-dock-stage.is-expand-prepare,
 .desktag-dock-stage.is-expanding,
 .desktag-dock-stage.is-collapsing {
   will-change: transform;
 }
 
-/* Right dock transitions */
-.desktag-shell.dock-right .desktag-dock-stage.is-expanding {
-  animation: desktag-dock-expand-right var(--m-dock-expand) var(--m-ease-enter) both;
+/* Phase 1: Park cleanly at collapsed edge before first paint so resize/mount never swallows frames */
+.desktag-dock-stage.is-expand-prepare {
+  transform: translate3d(var(--dock-offset-x, 0px), var(--dock-offset-y, 0px), 0);
+  transition: none;
 }
 
-.desktag-shell.dock-right .desktag-dock-stage.is-collapsing {
-  animation: desktag-dock-collapse-right var(--m-dock-collapse) var(--m-ease) forwards;
+.desktag-dock-stage.is-full-hide.is-expand-prepare {
+  opacity: 0.88;
 }
 
-.desktag-shell.dock-right .desktag-dock-stage.is-full-hide.is-expanding {
-  animation: desktag-dock-expand-right-hide var(--m-dock-expand) var(--m-ease-enter) both;
+/* Phase 2: GPU-composited velocity-controlled glide to expanded rest (true mid-flight reversal) */
+.desktag-dock-stage.is-expanding {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  transition:
+    transform var(--m-dock-expand) var(--m-ease-dock-expand),
+    opacity 240ms var(--m-ease-dock-expand);
 }
 
-.desktag-shell.dock-right .desktag-dock-stage.is-full-hide.is-collapsing {
-  animation: desktag-dock-collapse-right-hide var(--m-dock-collapse) var(--m-ease) forwards;
+/* Collapse: smooth acceleration out of rest and soft dock settle back to screen edge */
+.desktag-dock-stage.is-collapsing {
+  transform: translate3d(var(--dock-offset-x, 0px), var(--dock-offset-y, 0px), 0);
+  transition:
+    transform var(--m-dock-collapse) var(--m-ease-dock-collapse),
+    opacity var(--m-dock-collapse) var(--m-ease-dock-collapse);
 }
 
-/* Left dock transitions */
-.desktag-shell.dock-left .desktag-dock-stage.is-expanding {
-  animation: desktag-dock-expand-left var(--m-dock-expand) var(--m-ease-enter) both;
-}
-
-.desktag-shell.dock-left .desktag-dock-stage.is-collapsing {
-  animation: desktag-dock-collapse-left var(--m-dock-collapse) var(--m-ease) forwards;
-}
-
-.desktag-shell.dock-left .desktag-dock-stage.is-full-hide.is-expanding {
-  animation: desktag-dock-expand-left-hide var(--m-dock-expand) var(--m-ease-enter) both;
-}
-
-.desktag-shell.dock-left .desktag-dock-stage.is-full-hide.is-collapsing {
-  animation: desktag-dock-collapse-left-hide var(--m-dock-collapse) var(--m-ease) forwards;
-}
-
-/* Top dock transitions */
-.desktag-shell.dock-top .desktag-dock-stage.is-expanding {
-  animation: desktag-dock-expand-top var(--m-dock-expand) var(--m-ease-enter) both;
-}
-
-.desktag-shell.dock-top .desktag-dock-stage.is-collapsing {
-  animation: desktag-dock-collapse-top var(--m-dock-collapse) var(--m-ease) forwards;
-}
-
-.desktag-shell.dock-top .desktag-dock-stage.is-full-hide.is-expanding {
-  animation: desktag-dock-expand-top-hide var(--m-dock-expand) var(--m-ease-enter) both;
-}
-
-.desktag-shell.dock-top .desktag-dock-stage.is-full-hide.is-collapsing {
-  animation: desktag-dock-collapse-top-hide var(--m-dock-collapse) var(--m-ease) forwards;
+.desktag-dock-stage.is-full-hide.is-collapsing {
+  opacity: 0.88;
 }
 
 /* Subtle panel card entrance clarity; disable card clicks while collapsing (tabs stay interactive) */
+.desktag-dock-stage.is-expand-prepare .desktag-panel-card {
+  opacity: 0.88;
+  transition: none;
+}
+
 .desktag-dock-stage.is-expanding .desktag-panel-card {
-  animation: desktag-card-clarity 150ms var(--m-ease-enter) both;
+  opacity: 1;
+  transition: opacity 240ms var(--m-ease-dock-expand);
 }
 
 .desktag-dock-stage.is-collapsing .desktag-panel-card {
   pointer-events: none;
 }
 
-/* View switch cross-fade + 3px rise (backwards fill only so no lingering transform containing block) */
+/* View switch directional fluid transitions (backwards fill only so no lingering transform containing block) */
 .desktag-view-stage.desktag-view-enter {
-  animation: desktag-view-enter 135ms var(--m-ease-enter) backwards;
+  animation: desktag-view-enter var(--m-view-enter) var(--m-ease-enter) backwards;
+}
+
+.desktag-view-stage.desktag-view-enter-up {
+  animation: desktag-view-enter-up var(--m-view-enter) var(--m-ease-enter) backwards;
+}
+
+.desktag-view-stage.desktag-view-enter-down {
+  animation: desktag-view-enter-down var(--m-view-enter) var(--m-ease-enter) backwards;
+}
+
+.desktag-view-stage.desktag-view-enter-right {
+  animation: desktag-view-enter-right var(--m-view-enter) var(--m-ease-enter) backwards;
+}
+
+.desktag-view-stage.desktag-view-enter-left {
+  animation: desktag-view-enter-left var(--m-view-enter) var(--m-ease-enter) backwards;
 }
 
 /* Toast pill smooth entrance */
@@ -3327,66 +3260,73 @@
   transition-duration: var(--m-press);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .desktag-dock-stage.is-expanding,
-  .desktag-dock-stage.is-collapsing {
-    will-change: auto;
-  }
+/* App-controlled reduced-motion override (decoupled from Windows global UI animation switch) */
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expand-prepare,
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expanding,
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-collapsing {
+  will-change: auto;
+  transform: none;
+}
 
-  .desktag-shell.dock-right .desktag-dock-stage.is-expanding,
-  .desktag-shell.dock-left .desktag-dock-stage.is-expanding,
-  .desktag-shell.dock-top .desktag-dock-stage.is-expanding,
-  .desktag-shell.dock-right .desktag-dock-stage.is-full-hide.is-expanding,
-  .desktag-shell.dock-left .desktag-dock-stage.is-full-hide.is-expanding,
-  .desktag-shell.dock-top .desktag-dock-stage.is-full-hide.is-expanding {
-    transform: none;
-    animation: desktag-reduced-stage-in 100ms var(--m-ease) both;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expand-prepare {
+  opacity: 0.94;
+  transition: none;
+}
 
-  .desktag-shell.dock-right .desktag-dock-stage.is-collapsing,
-  .desktag-shell.dock-left .desktag-dock-stage.is-collapsing,
-  .desktag-shell.dock-top .desktag-dock-stage.is-collapsing {
-    transform: none;
-    animation: none;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expanding {
+  opacity: 1;
+  transition: opacity 100ms var(--m-ease);
+}
 
-  .desktag-shell.dock-right .desktag-dock-stage.is-full-hide.is-collapsing,
-  .desktag-shell.dock-left .desktag-dock-stage.is-full-hide.is-collapsing,
-  .desktag-shell.dock-top .desktag-dock-stage.is-full-hide.is-collapsing {
-    transform: none;
-    animation: desktag-reduced-fade-out 100ms var(--m-ease) forwards;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-collapsing {
+  transition: none;
+}
 
-  .desktag-dock-stage.is-expanding .desktag-panel-card {
-    animation: desktag-reduced-fade-in 100ms var(--m-ease) both;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-full-hide.is-collapsing {
+  opacity: 0;
+  transition: opacity 100ms var(--m-ease);
+}
 
-  .desktag-dock-stage.is-collapsing .desktag-panel-card {
-    animation: desktag-reduced-fade-out 100ms var(--m-ease) forwards;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expand-prepare .desktag-panel-card {
+  opacity: 0;
+  transition: none;
+}
 
-  .desktag-view-stage.desktag-view-enter {
-    animation: desktag-reduced-fade-in 100ms var(--m-ease) backwards;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-expanding .desktag-panel-card {
+  opacity: 1;
+  transition: opacity 100ms var(--m-ease);
+}
 
-  .desktag-toast-pill {
-    animation: desktag-toast-enter-reduced 100ms var(--m-ease) both;
-  }
+:root[data-reduced-motion='true'] .desktag-dock-stage.is-collapsing .desktag-panel-card {
+  opacity: 0;
+  transition: opacity 100ms var(--m-ease);
+}
 
-  .side-tab-rail .side-tab-item,
-  .side-tab-rail .side-tab-item:hover,
-  .side-tab-rail .side-tab-item:active,
-  .side-tab-rail .side-tab-item:focus-visible,
-  .side-tab-rail.collapsed-only.orientation-left .side-tab-item:hover,
-  .side-tab-rail.collapsed-only.orientation-right .side-tab-item:hover,
-  .side-tab-rail.collapsed-only.orientation-top .side-tab-item:hover,
-  .side-tab-rail.collapsed-only.orientation-left .side-tab-item:focus-visible,
-  .side-tab-rail.collapsed-only.orientation-right .side-tab-item:focus-visible,
-  .side-tab-rail.collapsed-only.orientation-top .side-tab-item:focus-visible,
-  .side-tab-rail.collapsed-only.orientation-left .side-tab-item:active,
-  .side-tab-rail.collapsed-only.orientation-right .side-tab-item:active,
-  .side-tab-rail.collapsed-only.orientation-top .side-tab-item:active {
-    transform: none;
-    transition-property: background-color, color, border-color, box-shadow;
-  }
+:root[data-reduced-motion='true'] .desktag-view-stage.desktag-view-enter,
+:root[data-reduced-motion='true'] .desktag-view-stage.desktag-view-enter-up,
+:root[data-reduced-motion='true'] .desktag-view-stage.desktag-view-enter-down,
+:root[data-reduced-motion='true'] .desktag-view-stage.desktag-view-enter-right,
+:root[data-reduced-motion='true'] .desktag-view-stage.desktag-view-enter-left {
+  animation: desktag-reduced-fade-in 100ms var(--m-ease) backwards;
+}
+
+:root[data-reduced-motion='true'] .desktag-toast-pill {
+  animation: desktag-toast-enter-reduced 100ms var(--m-ease) both;
+}
+
+:root[data-reduced-motion='true'] .side-tab-rail .side-tab-item,
+:root[data-reduced-motion='true'] .side-tab-rail .side-tab-item:hover,
+:root[data-reduced-motion='true'] .side-tab-rail .side-tab-item:active,
+:root[data-reduced-motion='true'] .side-tab-rail .side-tab-item:focus-visible,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-left .side-tab-item:hover,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-right .side-tab-item:hover,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-top .side-tab-item:hover,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-left .side-tab-item:focus-visible,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-right .side-tab-item:focus-visible,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-top .side-tab-item:focus-visible,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-left .side-tab-item:active,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-right .side-tab-item:active,
+:root[data-reduced-motion='true'] .side-tab-rail.collapsed-only.orientation-top .side-tab-item:active {
+  transform: none;
+  transition-property: background-color, color, border-color, box-shadow;
 }

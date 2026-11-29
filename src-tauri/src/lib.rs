@@ -292,6 +292,7 @@ pub fn run() {
             commands::set_auto_hide_paused,
             commands::set_always_on_top,
             commands::expand_panel,
+            commands::reveal_expanded_window,
             commands::collapse_panel,
             commands::hide_to_tray,
             commands::reset_panel_layout,

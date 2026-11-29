@@ -37,10 +37,15 @@ import { TooltipProvider } from './components/ui/tooltip';
 import { cn } from './lib/utils';
 import { DeskTagProvider, useDeskTagStore } from './store/useDeskTagStore';
 
-const CalendarView = lazy(() => import('./components/CalendarView'));
-const NoteLibraryView = lazy(() => import('./components/NoteLibraryView'));
-const NoteView = lazy(() => import('./components/NoteView'));
-const QuadrantView = lazy(() => import('./components/QuadrantView'));
+const loadCalendarView = () => import('./components/CalendarView');
+const loadNoteLibraryView = () => import('./components/NoteLibraryView');
+const loadNoteView = () => import('./components/NoteView');
+const loadQuadrantView = () => import('./components/QuadrantView');
+
+const CalendarView = lazy(loadCalendarView);
+const NoteLibraryView = lazy(loadNoteLibraryView);
+const NoteView = lazy(loadNoteView);
+const QuadrantView = lazy(loadQuadrantView);
 const SearchVoiceModals = lazy(() => import('./components/SearchVoiceModals'));
 const SettingsModal = lazy(() => import('./components/SettingsModal'));
 
@@ -227,6 +232,27 @@ const DeskTagShell: React.FC = () => {
   const lastMobileViewKeyRef = useRef<string | null>(null);
   const [mobileViewAnimClass, setMobileViewAnimClass] = useState('');
 
+  // Ordered rail tab keys so view switches glide in the natural spatial direction
+  const orderedDesktopTabKeys = useMemo(() => {
+    const maxMiddle = Math.max(0, (device.maxVisibleTabs || 8) - 2);
+    const middleKeys = [
+      ...activeLists.filter((l) => l.pinnedToSide).map((l) => `list:${l.id}`),
+      ...activeNotes.filter((n) => n.pinnedToSide).map((n) => `note:${n.id}`),
+    ].slice(0, maxMiddle);
+    return ['todo', ...middleKeys, 'note_library'];
+  }, [activeLists, activeNotes, device.maxVisibleTabs]);
+
+  // Warm common lazy view chunks once idle so the very first tab switch glides without a Suspense blank frame
+  useEffect(() => {
+    if (loading || route.kind !== 'main') return;
+    const timer = window.setTimeout(() => {
+      void loadNoteLibraryView();
+      void loadNoteView();
+      void loadQuadrantView();
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [loading, route.kind]);
+
   useLayoutEffect(() => {
     if (loading || route.kind !== 'main' || isMobileLayout) return;
     if (isCollapsedTabsOnly || isCollapsedFullHide) {
@@ -243,7 +269,29 @@ const DeskTagShell: React.FC = () => {
       setDesktopViewAnimClass('');
       return;
     }
-    setDesktopViewAnimClass('desktag-view-enter');
+
+    const isTopDock = dock.mode.startsWith('top_');
+    let anim = 'desktag-view-enter';
+    if (prevKey === 'note_library' && desktopViewKey.startsWith('note:')) {
+      anim = 'desktag-view-enter-right';
+    } else if (prevKey.startsWith('note:') && desktopViewKey === 'note_library') {
+      anim = 'desktag-view-enter-left';
+    } else if (desktopViewKey === 'quadrant') {
+      anim = 'desktag-view-enter-right';
+    } else if (prevKey === 'quadrant') {
+      anim = 'desktag-view-enter-left';
+    } else {
+      const prevIdx = orderedDesktopTabKeys.indexOf(prevKey);
+      const nextIdx = orderedDesktopTabKeys.indexOf(desktopViewKey);
+      if (prevIdx >= 0 && nextIdx >= 0 && prevIdx !== nextIdx) {
+        if (isTopDock) {
+          anim = nextIdx > prevIdx ? 'desktag-view-enter-right' : 'desktag-view-enter-left';
+        } else {
+          anim = nextIdx > prevIdx ? 'desktag-view-enter-up' : 'desktag-view-enter-down';
+        }
+      }
+    }
+    setDesktopViewAnimClass(anim);
   }, [
     loading,
     route.kind,
@@ -251,7 +299,9 @@ const DeskTagShell: React.FC = () => {
     isCollapsedTabsOnly,
     isCollapsedFullHide,
     desktopViewKey,
+    dock.mode,
     dockTransition,
+    orderedDesktopTabKeys,
   ]);
 
   useLayoutEffect(() => {
@@ -264,11 +314,17 @@ const DeskTagShell: React.FC = () => {
     setMobileViewAnimClass('desktag-view-enter');
   }, [loading, route.kind, isMobileLayout, mobileViewKey]);
 
-  const handleStageAnimationEnd = useCallback(
-    (e: React.AnimationEvent<HTMLDivElement>) => {
-      // Only handle the dock stage's own animation (ignore bubbled child animations)
+  const handleStageTransitionEnd = useCallback(
+    (e: React.TransitionEvent<HTMLDivElement>) => {
+      // Only handle the dock stage's own transition (ignore bubbled child transitions)
       if (e.target !== e.currentTarget) return;
-      // NEVER clear 'collapsing' on animationend: forwards must hold the collapsed offset
+      const reducedMotion =
+        typeof document !== 'undefined' &&
+        document.documentElement.dataset.reducedMotion === 'true';
+      if (reducedMotion ? e.propertyName !== 'opacity' : e.propertyName !== 'transform') {
+        return;
+      }
+      // NEVER clear 'collapsing' on transitionend: hold the collapsed offset
       // steady until dock.collapsed flips to true.
       if (dockTransition === 'expanding') {
         clearDockTransition();
@@ -759,7 +815,7 @@ const DeskTagShell: React.FC = () => {
           effectiveDockTransition !== 'idle' && `is-${effectiveDockTransition}`,
           isFullHideMode && 'is-full-hide',
         )}
-        onAnimationEnd={handleStageAnimationEnd}
+        onTransitionEnd={handleStageTransitionEnd}
       >
         {/* Protruding Folder-Style Side Tab Rail (outside PortalProvider so tab tooltips/menus are not clipped) */}
         <SideTabRail onRailMetricsChange={handleRailMetricsChange} />

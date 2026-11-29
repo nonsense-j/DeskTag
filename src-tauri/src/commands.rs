@@ -124,6 +124,11 @@ pub fn expand_panel(app: AppHandle, state: State<'_, AppState>) -> DockState {
 }
 
 #[tauri::command]
+pub fn reveal_expanded_window(app: AppHandle, state: State<'_, AppState>) {
+    state.dock.reveal_expanded_window(&app);
+}
+
+#[tauri::command]
 pub fn collapse_panel(app: AppHandle, state: State<'_, AppState>) -> DockState {
     state.dock.collapse(&app)
 }

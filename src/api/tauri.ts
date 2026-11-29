@@ -84,7 +84,7 @@ function writeJson<T>(key: string, value: T): void {
 function getFallbackAppVersion(): string {
   return typeof __APP_VERSION__ === 'string' && __APP_VERSION__.trim()
     ? __APP_VERSION__
-    : '1.3.1';
+    : '1.3.2';
 }
 
 function detectBrowserPlatform(): PlatformInfo {
@@ -256,6 +256,12 @@ export async function expandPanel(): Promise<DockState> {
   }
   memoryFallback.dockCollapsed = false;
   return fallbackDockState();
+}
+
+export async function revealExpandedWindow(): Promise<void> {
+  if (isTauriRuntime()) {
+    return invoke<void>('reveal_expanded_window');
+  }
 }
 
 export async function collapsePanel(): Promise<DockState> {
@@ -832,6 +838,7 @@ export const tauriApi = {
   setAutoHidePaused,
   setAlwaysOnTop,
   expandPanel,
+  revealExpandedWindow,
   collapsePanel,
   hideToTray,
   quitApp,

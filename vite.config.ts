@@ -17,7 +17,7 @@ export default defineConfig({
     },
   },
   define: {
-    __APP_VERSION__: JSON.stringify(pkg.version ?? '1.3.1'),
+    __APP_VERSION__: JSON.stringify(pkg.version ?? '1.3.2'),
   },
   base: './',
   clearScreen: false,
